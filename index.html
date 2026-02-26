@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Escola Leocádia</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+
+<style>
+body { margin:0; font-family:Segoe UI; background:#e0e0e0; }
+header { background:linear-gradient(135deg,#c62828,#8e0000); color:white; padding:20px; text-align:center; position:relative; }
+.menu-btn { position:absolute; left:15px; top:20px; font-size:28px; cursor:pointer; }
+.sidebar { position:fixed; left:-250px; top:0; width:250px; height:100%; background:#424242; color:white; padding:20px; transition:0.3s; z-index:1000; }
+.sidebar.ativo { left:0; }
+.sidebar h3 { margin-top:40px; }
+nav button { margin:5px; padding:8px 15px; border:none; border-radius:20px; cursor:pointer; font-weight:bold; }
+section { display:none; padding:20px; }
+.ativo { display:block; }
+.card { background:#f5f5f5; padding:25px; border-radius:15px; max-width:600px; margin:20px auto; text-align:center; }
+button { padding:10px 18px; margin:6px; border:none; border-radius:10px; cursor:pointer; font-weight:bold; }
+.sim { background:#2e7d32; color:white; }
+.nao { background:#c62828; color:white; }
+.admin { background:#000; color:white; }
+select { padding:8px; border-radius:8px; margin:10px; }
+</style>
+</head>
+
+<body>
+
+<div class="sidebar" id="sidebar">
+  <h3>Fundadores</h3>
+  <p>Luiz</p>
+  <p>Gabriel</p>
+  <p>Rhuan</p>
+</div>
+
+<header>
+  <div class="menu-btn" onclick="toggleMenu()">☰</div>
+  <h1>Escola Leocádia</h1>
+  <p>Combate ao Desperdício</p>
+  <nav>
+    <button onclick="mostrar('inicio')">Início</button>
+    <button onclick="mostrar('cardapio')">Cardápio</button>
+    <button onclick="mostrar('votacao')">Votação</button>
+  </nav>
+</header>
+
+<section id="inicio" class="ativo">
+  <div class="card">
+    <h2>Bem-vindo 👋</h2>
+    <p>Vote se você irá comer hoje.</p>
+  </div>
+</section>
+
+<section id="cardapio">
+  <div class="card">
+    <h2>🍽 Cardápio do Dia</h2>
+    <p>Arroz</p>
+    <p>Feijão</p>
+    <p>Frango</p>
+    <p>Salada</p>
+    <p>Suco</p>
+  </div>
+</section>
+
+<section id="votacao">
+  <div class="card">
+    <h2>Você vai comer hoje?</h2>
+
+    <select id="turma">
+      <option value="6A">6º Ano A</option>
+      <option value="6B">6º Ano B</option>
+      <option value="7A">7º Ano A</option>
+      <option value="7B">7º Ano B</option>
+      <option value="8A">8º Ano A</option>
+      <option value="9A">9º Ano A</option>
+    </select>
+
+    <br>
+
+    <button id="btnSim" class="sim">Vou comer</button>
+    <button id="btnNao" class="nao">Não vou comer</button>
+
+    <h3>Resultado Geral:</h3>
+    <p>Vou comer: <span id="sim">0</span></p>
+    <p>Não vou comer: <span id="nao">0</span></p>
+
+    <canvas id="grafico"></canvas>
+
+    <br><br>
+    <button id="btnZerar" class="admin">🔐 Zerar votos</button>
+  </div>
+</section>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, onValue, runTransaction, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// COLE SEU CONFIG DO FIREBASE
+const firebaseConfig = {
+  apiKey: "SUA_API_KEY",
+  authDomain: "SEU_AUTH_DOMAIN",
+  databaseURL: "SUA_DATABASE_URL",
+  projectId: "SEU_PROJECT_ID",
+  storageBucket: "SEU_STORAGE_BUCKET",
+  messagingSenderId: "SEU_ID",
+  appId: "SEU_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const votosRef = ref(db, "votacao");
+
+let votosSim = 0;
+let votosNao = 0;
+
+// Funções globais
+window.mostrar = secao => {
+  document.querySelectorAll("section").forEach(s=>s.classList.remove("ativo"));
+  document.getElementById(secao).classList.add("ativo");
+};
+
+window.toggleMenu = () => {
+  document.getElementById("sidebar").classList.toggle("ativo");
+};
+
+const turmaSelect = document.getElementById("turma");
+const btnSim = document.getElementById("btnSim");
+const btnNao = document.getElementById("btnNao");
+const btnZerar = document.getElementById("btnZerar");
+
+onValue(votosRef, snapshot => {
+  const data = snapshot.val();
+  if(data){
+    votosSim = data.sim || 0;
+    votosNao = data.nao || 0;
+  }
+  atualizarTela();
+});
+
+function atualizarTela(){
+  document.getElementById("sim").innerText = votosSim;
+  document.getElementById("nao").innerText = votosNao;
+  grafico.data.datasets[0].data = [votosSim, votosNao];
+  grafico.update();
+}
+
+// Votos
+btnSim.addEventListener("click", ()=>{
+  const turma = turmaSelect.value;
+  runTransaction(votosRef, current=>{
+    if(!current) current={sim:0,nao:0,turmas:{}};
+    if(!current.turmas) current.turmas={};
+    if(!current.turmas[turma]) current.turmas[turma]={sim:0,nao:0};
+    current.sim++;
+    current.turmas[turma].sim++;
+    return current;
+  });
+});
+
+btnNao.addEventListener("click", ()=>{
+  const turma = turmaSelect.value;
+  runTransaction(votosRef, current=>{
+    if(!current) current={sim:0,nao:0,turmas:{}};
+    if(!current.turmas) current.turmas={};
+    if(!current.turmas[turma]) current.turmas[turma]={sim:0,nao:0};
+    current.nao++;
+    current.turmas[turma].nao++;
+    return current;
+  });
+});
+
+// Zerar votos
+btnZerar.addEventListener("click", ()=>{
+  const senha = prompt("Digite a senha de admin:");
+  if(senha==="1234"){
+    set(votosRef,{sim:0,nao:0,turmas:{}});
+    alert("Votos zerados!");
+  }else{
+    alert("Senha incorreta!");
+  }
+});
+
+// Gráfico
+const ctx=document.getElementById("grafico").getContext("2d");
+Chart.register(ChartDataLabels);
+
+const grafico=new Chart(ctx,{
+  type:"doughnut",
+  data:{
+    labels:["Vou comer","Não vou comer"],
+    datasets:[{data:[0,0],backgroundColor:["#2e7d32","#c62828"]}]
+  },
+  options:{
+    responsive:true,
+    cutout:"65%",
+    plugins:{
+      legend:{position:"bottom"},
+      datalabels:{
+        color:"#fff",
+        font:{weight:"bold",size:16},
+        formatter:(value)=>{
+          let total=votosSim+votosNao;
+          if(total===0) return "0%";
+          return ((value/total)*100).toFixed(1)+"%";
+        }
+      }
+    }
+  }
+});
+</script>
+
+</body>
+</html>
